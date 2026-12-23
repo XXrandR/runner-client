@@ -1,0 +1,26 @@
+<service>
+  <id>MaximusRunner</id>
+  <name>Maximus Runner Client</name>
+  <description>@@DESC@@</description>
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <executable>%BASE%\runtime\bin\java.exe</executable>
+  <workingdirectory>%ProgramData%\MaximusRunner</workingdirectory>
+  <arguments>--enable-native-access=ALL-UNNAMED -Xms32m -Xmx384m "-Djava.io.tmpdir=%ProgramData%\MaximusRunner\tmp" @@LAUNCH@@</arguments>
+  <env name="RUNNER_LOG_DIR" value="%ProgramData%\MaximusRunner\logs"/>
+  <env name="RUNNER_CONNECTORS_FILE" value="%ProgramData%\MaximusRunner\config\connectors.json"/>
+  <logpath>%ProgramData%\MaximusRunner\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>2048</sizeThreshold>
+    <keepFiles>4</keepFiles>
+  </log>
+  <stoptimeout>30 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="none"/>
+  <resetfailure>1 hour</resetfailure>
+</service>

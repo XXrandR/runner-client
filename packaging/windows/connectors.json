@@ -1,0 +1,6 @@
+{
+  "workspace": "../work",
+  "workers": 4,
+  "queueCapacity": 32,
+  "connections": {}
+}

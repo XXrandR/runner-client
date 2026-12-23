@@ -2,7 +2,7 @@ package com.maximus.runner.configuration;
 
 /**
  * Immutable runner configuration.
- * Values are constants for now; migrated from {@code RunnerApplication} where applicable.
+ * The service loader chooses TLS by default. The original CLI keeps its previous transport.
  */
 public record RunnerConfig(
         String serverHost,
@@ -14,7 +14,8 @@ public record RunnerConfig(
         int protocolVersion,
         long initialReconnectDelayMs,
         long maxReconnectDelayMs,
-        long fallbackHeartbeatIntervalMs
+        long fallbackHeartbeatIntervalMs,
+        boolean tls
 ) {
 
     public RunnerConfig {
@@ -30,6 +31,18 @@ public record RunnerConfig(
         if (initialReconnectDelayMs <= 0 || maxReconnectDelayMs < initialReconnectDelayMs) {
             throw new IllegalArgumentException("Reconnect delays must be positive and max >= initial");
         }
+    }
+
+    /** Preserves the constructor used by existing CLI clients and integration tests. */
+    public RunnerConfig(String host, int port, String credential, String key, String id,
+                        String version, int protocol, long initial, long max, long interval) {
+        this(host, port, credential, key, id, version, protocol, initial, max, interval, false);
+    }
+
+    @Override
+    public String toString() {
+        return "RunnerConfig[serverHost=" + serverHost + ", serverPort=" + serverPort
+                + ", runnerId=" + runnerId + ", tls=" + tls + "]";
     }
 
     public static RunnerConfig defaults() {

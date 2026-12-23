@@ -32,9 +32,13 @@ public final class SessionManager implements ActiveSessionHandler {
     private volatile ActiveSession currentSession;
 
     public SessionManager(RunnerConfig config) {
+        this(config, ConnectorConfig.load());
+    }
+
+    public SessionManager(RunnerConfig config, ConnectorConfig connectors) {
         this.config = Objects.requireNonNull(config, "config");
         this.serverHealthMonitor = new ServerHealthMonitor(config);
-        this.connectorConfig = ConnectorConfig.load();
+        this.connectorConfig = Objects.requireNonNull(connectors, "connectors");
     }
 
     public void attach(LifecycleContext lifecycleContext) {

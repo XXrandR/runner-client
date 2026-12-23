@@ -5,6 +5,7 @@ import com.maximus.runner.configuration.connectors.ConnectorConfig;
 import com.maximus.runner.infrastructure.logging.RunnerLog;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -21,7 +22,8 @@ public final class CommandEngine implements AutoCloseable {
 
     public CommandEngine(CommandRegistry registry, ConnectorConfig config) {
         this.registry = registry; this.config = config;
-        ThreadFactory threads = task -> { Thread t = new Thread(task, "runner-command"); t.setDaemon(true); return t; };
+        AtomicLong threadIds = new AtomicLong();
+        ThreadFactory threads = task -> { Thread t = new Thread(task, "runner-command-" + threadIds.incrementAndGet()); t.setDaemon(true); return t; };
         workers = new ThreadPoolExecutor(config.workers(), config.workers(), 0, TimeUnit.MILLISECONDS,
                 new PriorityBlockingQueue<>(), threads);
         timer = Executors.newSingleThreadScheduledExecutor(threads);
@@ -69,7 +71,11 @@ public final class CommandEngine implements AutoCloseable {
         catch (RuntimeException failure) { permits.release(); job.context.close(); throw failure; }
         job.task = new PrioritizedTask(job, executor, command.getPriorityValue(), order.getAndIncrement());
         job.timeout = timer.schedule(() -> stop(job, CommandResultStatus.TIMED_OUT, "Command deadline exceeded"), timeout, TimeUnit.MILLISECONDS);
-        try { workers.execute(job.task); }
+        try {
+            workers.execute(job.task);
+            // A deadline can cancel the task between scheduling its timer and putting it in the queue.
+            if (job.task.isCancelled()) workers.remove(job.task);
+        }
         catch (RejectedExecutionException exception) { job.task.cancel(false); reject(job, "Runner session is closed"); }
     }
 
@@ -103,6 +109,7 @@ public final class CommandEngine implements AutoCloseable {
     }
     private final class PrioritizedTask extends FutureTask<Void> implements Comparable<PrioritizedTask> {
         final int priority; final long position;
+        private final AtomicBoolean entered = new AtomicBoolean(), released = new AtomicBoolean();
         PrioritizedTask(Job job, CommandExecutor executor, int priority, long position) {
             super(() -> {
                 try {
@@ -136,6 +143,16 @@ public final class CommandEngine implements AutoCloseable {
             int value = Integer.compare(other.priority, priority);
             return value != 0 ? value : Long.compare(position, other.position);
         }
-        @Override protected void done() { permits.release(); }
+        @Override public void run() {
+            if (!entered.compareAndSet(false, true)) return;
+            try { super.run(); }
+            finally { releaseCapacity(); }
+        }
+        @Override protected void done() {
+            // FutureTask becomes done immediately on cancel, even if a driver is still running.
+            // Waiting tasks can free their slot now; running tasks retain it until run() returns.
+            if (!entered.get()) releaseCapacity();
+        }
+        private void releaseCapacity() { if (released.compareAndSet(false, true)) permits.release(); }
     }
 }

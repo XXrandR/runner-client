@@ -39,8 +39,8 @@ public final class GrpcSession implements RunnerConnection {
             if (closed || channel != null) {
                 throw new IllegalStateException("gRPC session can only be opened once");
             }
-            created = NettyChannelBuilder.forAddress(config.serverHost(), config.serverPort())
-                    .usePlaintext().build();
+            NettyChannelBuilder builder = NettyChannelBuilder.forAddress(config.serverHost(), config.serverPort());
+            created = (config.tls() ? builder.useTransportSecurity() : builder.usePlaintext()).build();
             channel = created;
         }
         try {
